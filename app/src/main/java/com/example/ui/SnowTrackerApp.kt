@@ -108,6 +108,7 @@ fun SnowTrackerApp(
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
     val searchError by viewModel.searchError.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshingWeather.collectAsStateWithLifecycle()
+    val weatherRefreshError by viewModel.weatherRefreshError.collectAsStateWithLifecycle()
     val mapStationsState by viewModel.mapStationsState.collectAsStateWithLifecycle()
     val lastAlarmCheckStatus by viewModel.lastAlarmCheckStatus.collectAsStateWithLifecycle()
 
@@ -183,11 +184,13 @@ fun SnowTrackerApp(
                                 weatherState = weatherState,
                                 adminStatus = adminStatus,
                                 isRefreshing = isRefreshing,
+                                refreshError = weatherRefreshError,
                                 searchResults = searchResults,
                                 isSearching = isSearching,
                                 searchError = searchError,
                                 isDarkTheme = isDarkTheme,
-                                onRefresh = { viewModel.refreshWeather() },
+                                onRefresh = { viewModel.refreshWeather(forceRefresh = true) },
+                                onDismissRefreshError = { viewModel.dismissRefreshError() },
                                 onSearchQueryChange = { viewModel.onSearchQueryChanged(it) },
                                 onSelectLocation = { viewModel.selectLocation(it) },
                                 onToggleTheme = {

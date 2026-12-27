@@ -4,6 +4,12 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
+data class WeatherApiCurrentResponse(
+    @Json(name = "location") val location: ApiLocation,
+    @Json(name = "current") val current: ApiCurrent,
+)
+
+@JsonClass(generateAdapter = true)
 data class WeatherApiForecastResponse(
     @Json(name = "location") val location: ApiLocation,
     @Json(name = "current") val current: ApiCurrent,

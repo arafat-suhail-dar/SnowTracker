@@ -16,7 +16,7 @@ import com.example.data.model.WeatherConditionType
 import com.example.data.model.WeatherMode
 import com.example.data.model.WeatherSnapshot
 import com.example.data.model.WeatherStatus
-import com.example.data.repository.MissingWeatherApiKeyException
+import com.example.data.remote.WeatherServiceError
 import com.example.data.repository.SnowTrackerRepository
 import com.example.data.repository.WeatherRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -42,7 +42,12 @@ import java.util.Locale
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
-    data class Error(val message: String, val isMissingApiKey: Boolean = false) : UiState<Nothing>
+    data class Error(
+        val message: String,
+        val errorTitle: String = "Unable to Load Weather",
+        val isMissingApiKey: Boolean = false,
+        val isRetryable: Boolean = true,
+    ) : UiState<Nothing>
 }
 
 data class SnowAlertEvent(
@@ -85,8 +90,15 @@ class SnowTrackerViewModel(
     private val _isRefreshingWeather = MutableStateFlow(false)
     val isRefreshingWeather: StateFlow<Boolean> = _isRefreshingWeather.asStateFlow()
 
+    private val _weatherRefreshError = MutableStateFlow<WeatherServiceError?>(null)
+    val weatherRefreshError: StateFlow<WeatherServiceError?> = _weatherRefreshError.asStateFlow()
+
     private val _lastAlarmCheckStatus = MutableStateFlow<String?>(null)
     val lastAlarmCheckStatus: StateFlow<String?> = _lastAlarmCheckStatus.asStateFlow()
+
+    fun dismissRefreshError() {
+        _weatherRefreshError.value = null
+    }
 
     private var searchJob: Job? = null
     private var initialLocationSynced = false
@@ -199,15 +211,21 @@ class SnowTrackerViewModel(
         }
     }
 
-    fun refreshWeather(location: String = _selectedLocation.value) {
+    fun refreshWeather(
+        location: String = _selectedLocation.value,
+        forceRefresh: Boolean = false,
+    ) {
         viewModelScope.launch {
             _isRefreshingWeather.value = true
-            if (_weatherState.value !is UiState.Success) {
+            _weatherRefreshError.value = null
+            val hasExistingSuccess = _weatherState.value is UiState.Success
+            if (!hasExistingSuccess) {
                 _weatherState.value = UiState.Loading
             }
-            val result = weatherRepo.fetchForecast(location)
+            val result = weatherRepo.fetchForecast(location, forceRefresh = forceRefresh)
             result.onSuccess { snapshot ->
                 _weatherState.value = UiState.Success(snapshot)
+                _weatherRefreshError.value = null
                 // Evaluate confirmed live snowfall alarm (strictly observed current weather, never forecasts!)
                 val prefs = settingsState.value
                 if (prefs.alarmEnabled && prefs.snowStartAlert) {
@@ -222,11 +240,19 @@ class SnowTrackerViewModel(
                     )
                 }
             }.onFailure { err ->
-                val isMissing = err is MissingWeatherApiKeyException
-                _weatherState.value = UiState.Error(
-                    message = err.message ?: "Unable to fetch live weather from WeatherAPI.com",
-                    isMissingApiKey = isMissing,
-                )
+                val serviceError = err as? WeatherServiceError
+                    ?: WeatherServiceError.Unexpected(err.message ?: "Unable to fetch live weather from WeatherAPI.com")
+                if (hasExistingSuccess) {
+                    // Keep valid cached weather visible and show a retryable banner
+                    _weatherRefreshError.value = serviceError
+                } else {
+                    _weatherState.value = UiState.Error(
+                        message = serviceError.message,
+                        errorTitle = serviceError.title,
+                        isMissingApiKey = serviceError is WeatherServiceError.MissingApiKey,
+                        isRetryable = serviceError.isRetryable,
+                    )
+                }
             }
             _isRefreshingWeather.value = false
         }
@@ -234,8 +260,13 @@ class SnowTrackerViewModel(
 
     fun selectLocation(query: String) {
         val cleaned = query.trim().ifBlank { DEFAULT_SOPORE_LOCATION }
+        val locationChanged = !cleaned.equals(_selectedLocation.value, ignoreCase = true)
         _selectedLocation.value = cleaned
-        refreshWeather(cleaned)
+        if (locationChanged) {
+            _weatherState.value = UiState.Loading
+            _weatherRefreshError.value = null
+        }
+        refreshWeather(cleaned, forceRefresh = locationChanged)
         loadMapStations(cleaned)
         viewModelScope.launch {
             val updated = settingsState.value.copy(
@@ -271,9 +302,12 @@ class SnowTrackerViewModel(
             weatherRepo.fetchKashmirStations(activeLocation)
                 .onSuccess { _mapStationsState.value = UiState.Success(it) }
                 .onFailure { err ->
+                    val serviceError = err as? WeatherServiceError
                     _mapStationsState.value = UiState.Error(
-                        message = err.message ?: "Unable to load regional weather stations.",
-                        isMissingApiKey = err is MissingWeatherApiKeyException,
+                        message = serviceError?.message ?: err.message ?: "Unable to load regional weather stations.",
+                        errorTitle = serviceError?.title ?: "Stations Unavailable",
+                        isMissingApiKey = serviceError is WeatherServiceError.MissingApiKey,
+                        isRetryable = serviceError?.isRetryable ?: true,
                     )
                 }
         }
@@ -338,7 +372,7 @@ class SnowTrackerViewModel(
                 }
             }
 
-            weatherRepo.fetchForecast(_selectedLocation.value)
+            weatherRepo.fetchForecast(_selectedLocation.value, forceRefresh = true)
                 .onSuccess { snapshot ->
                     _weatherState.value = UiState.Success(snapshot)
                     if (snapshot.isObservedSnowing && snapshot.snowfallIntensity.rank >= prefs.parsedMinIntensity.rank) {

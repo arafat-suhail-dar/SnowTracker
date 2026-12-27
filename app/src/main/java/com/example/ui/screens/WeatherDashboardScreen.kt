@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Compress
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import com.example.data.model.WeatherConditionType
 import com.example.data.model.WeatherMode
 import com.example.data.model.WeatherSnapshot
 import com.example.data.model.WeatherStatus
+import com.example.data.remote.WeatherServiceError
 import com.example.ui.UiState
 import com.example.ui.components.DataSourceBadge
 import com.example.ui.components.DataTypeChip
@@ -83,11 +86,13 @@ fun WeatherDashboardScreen(
     weatherState: UiState<WeatherSnapshot>,
     adminStatus: WeatherStatus?,
     isRefreshing: Boolean,
+    refreshError: WeatherServiceError?,
     searchResults: List<ApiSearchLocation>,
     isSearching: Boolean,
     searchError: String?,
     isDarkTheme: Boolean,
     onRefresh: () -> Unit,
+    onDismissRefreshError: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSelectLocation: (String) -> Unit,
     onToggleTheme: () -> Unit,
@@ -233,6 +238,86 @@ fun WeatherDashboardScreen(
                 }
             }
 
+            // Slim live-refresh progress indicator when cached data is already displayed
+            if (isRefreshing && weatherState is UiState.Success) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("weather_refreshing_banner"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = IceCyan,
+                            trackColor = glass.glassFill,
+                        )
+                        Text(
+                            text = "Refreshing live WeatherAPI.com data...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = IceCyan,
+                        )
+                    }
+                }
+            }
+
+            // Non-destructive refresh error banner (keeps valid cached weather visible)
+            if (refreshError != null && weatherState is UiState.Success) {
+                item {
+                    FrostedGlassCard(
+                        borderColor = AlertCoral.copy(alpha = 0.65f),
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("weather_refresh_error_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = AlertCoral,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = refreshError.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = glass.onGlassPrimary,
+                                )
+                                Text(
+                                    text = refreshError.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = glass.onGlassSecondary,
+                                )
+                            }
+                            IconButton(
+                                onClick = onDismissRefreshError,
+                                modifier = Modifier.testTag("dismiss_refresh_error_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss error",
+                                    tint = glass.onGlassSecondary,
+                                )
+                            }
+                        }
+                        if (refreshError.isRetryable) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Button(
+                                onClick = onRefresh,
+                                modifier = Modifier.testTag("retry_refresh_button"),
+                            ) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Manual Admin Override Banner (written via companion SnowTracker Admin app)
             if (isManualMode && adminStatus != null) {
                 item {
@@ -325,11 +410,7 @@ fun WeatherDashboardScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (weatherState.isMissingApiKey) {
-                                        "WeatherAPI Key Required"
-                                    } else {
-                                        "Live Weather Unavailable"
-                                    },
+                                    text = weatherState.errorTitle,
                                     style = MaterialTheme.typography.titleLarge,
                                     color = glass.onGlassPrimary,
                                 )
@@ -345,7 +426,7 @@ fun WeatherDashboardScreen(
                                 onClick = onRefresh,
                                 modifier = Modifier.testTag("retry_weather_button"),
                             ) {
-                                Text("Retry Live Fetch")
+                                Text(if (weatherState.isMissingApiKey) "Recheck API Key" else "Retry Live Fetch")
                             }
                         }
                     }

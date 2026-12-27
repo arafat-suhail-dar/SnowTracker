@@ -1,74 +1,122 @@
 package com.example.data.repository
 
-import com.example.BuildConfig
 import com.example.data.model.ApiSearchLocation
+import com.example.data.model.DEFAULT_SOPORE_LOCATION
 import com.example.data.model.DailyPoint
 import com.example.data.model.HourlyPoint
 import com.example.data.model.MapStationReading
 import com.example.data.model.SnowIntensity
+import com.example.data.model.WeatherApiCurrentResponse
 import com.example.data.model.WeatherApiForecastResponse
 import com.example.data.model.WeatherConditionType
 import com.example.data.model.WeatherSnapshot
 import com.example.data.remote.WeatherApiClient
+import com.example.data.remote.WeatherApiConfig
 import com.example.data.remote.WeatherApiService
+import com.example.data.remote.WeatherErrorMapper
+import com.example.data.remote.WeatherServiceError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.text.SimpleDateFormat
 import java.util.Locale
-
-class MissingWeatherApiKeyException : IllegalStateException(
-    "WEATHER_API_KEY is not configured. Add it in the Secrets panel in AI Studio to load live WeatherAPI.com data."
-)
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 
 class WeatherRepository(
     private val api: WeatherApiService = WeatherApiClient.service,
+    private val isApiKeyConfiguredProvider: () -> Boolean = { WeatherApiConfig.isConfigured() },
+    private val cacheTtlMs: Long = DEFAULT_CACHE_TTL_MS,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
-    private val apiKey: String
-        get() = BuildConfig.WEATHER_API_KEY.trim()
+    private data class CachedForecast(
+        val snapshot: WeatherSnapshot,
+        val cachedAtMs: Long,
+    )
 
-    fun isApiKeyConfigured(): Boolean =
-        apiKey.isNotBlank() && apiKey != "MY_WEATHER_API_KEY"
+    private val forecastCache = ConcurrentHashMap<String, CachedForecast>()
 
-    suspend fun fetchForecast(query: String): Result<WeatherSnapshot> {
+    fun isApiKeyConfigured(): Boolean = isApiKeyConfiguredProvider()
+
+    fun getCachedForecast(query: String): WeatherSnapshot? {
+        val key = normalizeQueryKey(query)
+        return forecastCache[key]?.snapshot
+    }
+
+    fun clearCache() {
+        forecastCache.clear()
+    }
+
+    suspend fun fetchCurrentWeather(query: String): Result<WeatherSnapshot> {
+        val resolvedQuery = resolveQuery(query)
         if (!isApiKeyConfigured()) {
-            return Result.failure(MissingWeatherApiKeyException())
+            return Result.failure(WeatherServiceError.MissingApiKey())
         }
         return try {
-            val response = api.getForecast(
-                apiKey = apiKey,
-                query = query.trim().ifBlank { "Sopore, Jammu and Kashmir, India" },
-                days = 7,
-            )
-            Result.success(response.toDomainSnapshot())
+            val response = api.getCurrentWeather(query = resolvedQuery)
+            Result.success(response.toCurrentSnapshot())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(WeatherErrorMapper.map(e, resolvedQuery))
+        }
+    }
+
+    suspend fun fetchForecast(
+        query: String,
+        forceRefresh: Boolean = false,
+    ): Result<WeatherSnapshot> {
+        val resolvedQuery = resolveQuery(query)
+        val cacheKey = normalizeQueryKey(resolvedQuery)
+
+        if (!forceRefresh) {
+            val cached = forecastCache[cacheKey]
+            if (cached != null && (clockMs() - cached.cachedAtMs) < cacheTtlMs) {
+                return Result.success(cached.snapshot)
+            }
+        }
+
+        if (!isApiKeyConfigured()) {
+            return Result.failure(WeatherServiceError.MissingApiKey())
+        }
+
+        return try {
+            val response = api.getForecast(
+                query = resolvedQuery,
+                days = FORECAST_DAYS,
+            )
+            val snapshot = response.toDomainSnapshot()
+            forecastCache[cacheKey] = CachedForecast(snapshot = snapshot, cachedAtMs = clockMs())
+            Result.success(snapshot)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(WeatherErrorMapper.map(e, resolvedQuery))
         }
     }
 
     suspend fun searchLocations(query: String): Result<List<ApiSearchLocation>> {
         if (!isApiKeyConfigured()) {
-            return Result.failure(MissingWeatherApiKeyException())
+            return Result.failure(WeatherServiceError.MissingApiKey())
         }
-        if (query.trim().length < 2) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
             return Result.success(emptyList())
         }
         return try {
-            val results = api.searchLocations(apiKey = apiKey, query = query.trim())
+            val results = api.searchLocations(query = trimmed)
             Result.success(results)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(WeatherErrorMapper.map(e, trimmed))
         }
     }
 
     suspend fun fetchKashmirStations(activeQuery: String): Result<List<MapStationReading>> {
         if (!isApiKeyConfigured()) {
-            return Result.failure(MissingWeatherApiKeyException())
+            return Result.failure(WeatherServiceError.MissingApiKey())
         }
         val baseStations = listOf(
             "Sopore, Jammu and Kashmir, India",
@@ -90,7 +138,7 @@ class WeatherRepository(
                 queries.map { q ->
                     async {
                         try {
-                            val r = api.getForecast(apiKey = apiKey, query = q, days = 1, alerts = "no")
+                            val r = api.getForecast(query = q, days = 1, alerts = "no")
                             val firstDay = r.forecast?.forecastDay?.firstOrNull()?.day
                             MapStationReading(
                                 id = "${r.location.name}_${r.location.lat}_${r.location.lon}",
@@ -120,15 +168,65 @@ class WeatherRepository(
                 }.awaitAll().filterNotNull()
             }
             if (readings.isEmpty()) {
-                Result.failure(IllegalStateException("Unable to reach weather stations right now."))
+                Result.failure(
+                    WeatherServiceError.Unexpected("Unable to reach any regional weather stations right now.")
+                )
             } else {
                 Result.success(readings)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(WeatherErrorMapper.map(e, activeQuery))
         }
+    }
+
+    private fun resolveQuery(query: String): String =
+        query.trim().ifBlank { DEFAULT_SOPORE_LOCATION }
+
+    private fun normalizeQueryKey(query: String): String =
+        resolveQuery(query).lowercase(Locale.US)
+
+    private fun WeatherApiCurrentResponse.toCurrentSnapshot(): WeatherSnapshot {
+        val condType = WeatherConditionType.fromWeatherApiCondition(
+            current.condition.code,
+            current.condition.text,
+        )
+        val intensity = SnowIntensity.fromWeatherApiCondition(
+            current.condition.code,
+            current.condition.text,
+            current.precipMm,
+        )
+        return WeatherSnapshot(
+            locationName = location.name,
+            region = location.region,
+            country = location.country,
+            lat = location.lat,
+            lon = location.lon,
+            localTime = location.localtime,
+            observedUpdatedAt = current.lastUpdated,
+            tempC = current.tempC,
+            feelsLikeC = current.feelsLikeC,
+            conditionText = current.condition.text,
+            conditionCode = current.condition.code,
+            conditionType = condType,
+            snowfallIntensity = intensity,
+            humidityPercent = current.humidity,
+            windKph = current.windKph,
+            windDir = current.windDir,
+            visibilityKm = current.visKm,
+            pressureMb = current.pressureMb,
+            precipMm = current.precipMm,
+            cloudCoverPercent = current.cloud,
+            uvIndex = current.uv,
+            todayForecastSnowCm = 0.0,
+            todayChanceOfSnow = 0,
+            todayMaxTempC = current.tempC,
+            todayMinTempC = current.tempC,
+            hourlyForecast = emptyList(),
+            dailyForecast = emptyList(),
+            alerts = emptyList(),
+        )
     }
 
     private fun WeatherApiForecastResponse.toDomainSnapshot(): WeatherSnapshot {
@@ -143,10 +241,19 @@ class WeatherRepository(
         )
         val days = forecast?.forecastDay.orEmpty()
         val today = days.firstOrNull()
-        val localHourPrefix = location.localtime.take(13) // "yyyy-MM-dd HH"
 
-        val upcomingHours = days.flatMap { it.hour }
-            .filter { hr -> hr.time >= localHourPrefix }
+        val currentHourEpochMs = parseWeatherHourFloorMs(location.localtime)
+        val allHours = days.flatMap { it.hour }
+        val filteredHours = if (currentHourEpochMs != null) {
+            allHours.filter { hr ->
+                val hrEpoch = parseWeatherHourFloorMs(hr.time)
+                hrEpoch == null || hrEpoch >= currentHourEpochMs
+            }
+        } else {
+            allHours
+        }
+
+        val upcomingHours = (if (filteredHours.isNotEmpty()) filteredHours else allHours)
             .take(24)
             .map { hr ->
                 HourlyPoint(
@@ -165,7 +272,7 @@ class WeatherRepository(
                 )
             }
 
-        val dailyList = days.mapIndexed { idx, day ->
+        val dailyList = days.take(FORECAST_DAYS).mapIndexed { idx, day ->
             DailyPoint(
                 date = day.date,
                 dayLabel = if (idx == 0) "Today" else formatDayName(day.date),
@@ -217,6 +324,27 @@ class WeatherRepository(
         )
     }
 
+    /**
+     * WeatherAPI returns localtime as "yyyy-MM-dd H:mm" (single-digit hours unpadded)
+     * and forecast hour.time as "yyyy-MM-dd HH:mm". Compare floored hour timestamps.
+     */
+    private fun parseWeatherHourFloorMs(rawDateTime: String): Long? {
+        val trimmed = rawDateTime.trim()
+        if (trimmed.isBlank()) return null
+        val pattern = "yyyy-MM-dd H:mm"
+        return try {
+            val formatter = SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = true
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val parsed = formatter.parse(trimmed) ?: return null
+            val millis = parsed.time
+            millis - (millis % 3_600_000L)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun formatDayName(dateStr: String): String = try {
         val inFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val outFmt = SimpleDateFormat("EEE", Locale.US)
@@ -224,5 +352,10 @@ class WeatherRepository(
         if (d != null) outFmt.format(d) else dateStr
     } catch (_: Exception) {
         dateStr
+    }
+
+    companion object {
+        const val FORECAST_DAYS = 7
+        const val DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000L // 5 minutes
     }
 }
