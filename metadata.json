@@ -1,0 +1,6 @@
+{
+  "name": "SnowTracker",
+  "description": "Track every snowflake with live WeatherAPI forecasts, snowfall monitoring, Snow Alarm, Snow Journal, interactive weather map, and admin weather controls for Sopore, Jammu and Kashmir.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

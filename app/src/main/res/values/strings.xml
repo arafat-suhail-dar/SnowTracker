@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">SnowTracker</string>
+    <string name="tagline">Track Every Snowflake.</string>
+    <string name="default_location">Sopore, Jammu and Kashmir, India</string>
+    <string name="source_live_api">LIVE WEATHER API</string>
+    <string name="source_manual">MANUAL OBSERVATION</string>
+    <string name="label_observed">OBSERVED</string>
+    <string name="label_forecast">FORECAST</string>
+    <string name="nav_weather">Weather</string>
+    <string name="nav_snowfall">Snowfall</string>
+    <string name="nav_alarm">Alarm</string>
+    <string name="nav_journal">Journal</string>
+    <string name="nav_map">Map</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="snow_alarm_title">Snow Alarm</string>
+    <string name="snow_alarm_alert_sopore">IT\'S SNOWING IN SOPORE!</string>
+    <string name="error_missing_api_key">WeatherAPI key is missing. Add WEATHER_API_KEY in AI Studio Secrets to enable live weather.</string>
+    <string name="empty_journal_title">No snow observations yet</string>
+    <string name="empty_journal_hint">Log local snow depth, intensity, notes, and photos to build your winter archive.</string>
+    <string name="empty_records_title">No gauge logs recorded</string>
+    <string name="empty_records_hint">Record manual ground snow-depth measurements in cm for accurate local tracking.</string>
+</resources>

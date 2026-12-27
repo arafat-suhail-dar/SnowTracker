@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "WeatherStatus": {
+      "title": "WeatherStatus",
+      "description": "Shared automatic or manual weather override status written by the companion SnowTracker Admin app and read by authenticated SnowTracker users.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["AUTOMATIC", "MANUAL"],
+          "description": "Active weather data mode."
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["SNOWING", "HEAVY_SNOW", "NOT_SNOWING", "RAINING", "CLOUDY", "CLEAR"],
+          "description": "Observed manual weather condition when mode is MANUAL."
+        },
+        "snowfallIntensity": {
+          "type": "string",
+          "enum": ["NONE", "LIGHT", "MODERATE", "HEAVY", "BLIZZARD"],
+          "description": "Observed snowfall intensity."
+        },
+        "snowAccumulationCm": {
+          "type": "number",
+          "description": "Manual ground snow accumulation in centimetres."
+        },
+        "temperatureC": {
+          "type": "number",
+          "description": "Manual observed temperature in Celsius."
+        },
+        "locationName": {
+          "type": "string",
+          "description": "Location this status applies to (default Sopore, Jammu and Kashmir, India)."
+        },
+        "snowfallStartTime": {
+          "type": "string",
+          "description": "Optional ISO or formatted timestamp string for when snowfall started."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional observation notes from administrator."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Optional email of administrator who pushed this update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["mode", "condition", "snowfallIntensity", "snowAccumulationCm", "temperatureC", "locationName", "updatedAt"]
+    },
+    "AdminReport": {
+      "title": "AdminReport",
+      "description": "Historical manual weather report archive managed exclusively by the companion SnowTracker Admin app.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "locationName": { "type": "string" },
+        "condition": { "type": "string", "enum": ["SNOWING", "HEAVY_SNOW", "NOT_SNOWING", "RAINING", "CLOUDY", "CLEAR"] },
+        "snowfallIntensity": { "type": "string", "enum": ["NONE", "LIGHT", "MODERATE", "HEAVY", "BLIZZARD"] },
+        "snowAccumulationCm": { "type": "number" },
+        "temperatureC": { "type": "number" },
+        "snowfallStartTime": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["authorUid", "locationName", "condition", "snowfallIntensity", "snowAccumulationCm", "temperatureC", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "User-authored Snow Journal observation entry with optional photo URI.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "accumulationCm": { "type": "number" },
+        "intensity": { "type": "string", "enum": ["NONE", "LIGHT", "MODERATE", "HEAVY", "BLIZZARD"] },
+        "notes": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "locationName", "dateLabel", "timeLabel", "accumulationCm", "intensity", "createdAt", "updatedAt"]
+    },
+    "SnowRecord": {
+      "title": "SnowRecord",
+      "description": "Manual local ground snow-depth gauge measurement used for Snowfall Tracker analytics and historical charts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "accumulationCm": { "type": "number" },
+        "intensity": { "type": "string", "enum": ["NONE", "LIGHT", "MODERATE", "HEAVY", "BLIZZARD"] },
+        "dateKey": { "type": "string" },
+        "snowfallStartLabel": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "locationName", "accumulationCm", "intensity", "dateKey", "durationMinutes", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Persistent user preferences for location, theme, and Snow Alarm configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "selectedLocation": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "DARK", "LIGHT"] },
+        "alarmEnabled": { "type": "boolean" },
+        "minIntensity": { "type": "string", "enum": ["LIGHT", "MODERATE", "HEAVY", "BLIZZARD"] },
+        "notificationSound": { "type": "string", "enum": ["DEFAULT", "WINTER_CHIME", "GENTLE_FROST", "STORM_SIREN"] },
+        "snowStartAlert": { "type": "boolean" },
+        "manualOverrideAlert": { "type": "boolean" },
+        "lastAlertedEventKey": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "selectedLocation", "themeMode", "alarmEnabled", "minIntensity", "notificationSound", "snowStartAlert", "manualOverrideAlert", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/weather_status/{statusId}": {
+      "schema": { "$ref": "#/entities/WeatherStatus" },
+      "description": "Single global status document ('current') controlled by SnowTracker Admin app."
+    },
+    "/admin_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AdminReport" },
+      "description": "Historical reports archive owned by SnowTracker Admin app."
+    },
+    "/users/{userId}/journal_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Private Snow Journal entries per user."
+    },
+    "/users/{userId}/snow_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SnowRecord" },
+      "description": "Private manual snow gauge measurements per user."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Private app preferences document ('preferences') per user."
+    }
+  }
+}

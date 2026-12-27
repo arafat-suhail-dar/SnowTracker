@@ -1,0 +1,237 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'yasmeenasuhail0@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidCondition(value) {
+      return value is string && value in ['SNOWING', 'HEAVY_SNOW', 'NOT_SNOWING', 'RAINING', 'CLOUDY', 'CLEAR'];
+    }
+
+    function isValidIntensity(value) {
+      return value is string && value in ['NONE', 'LIGHT', 'MODERATE', 'HEAVY', 'BLIZZARD'];
+    }
+
+    function isValidAlarmIntensity(value) {
+      return value is string && value in ['LIGHT', 'MODERATE', 'HEAVY', 'BLIZZARD'];
+    }
+
+    function isValidThemeMode(value) {
+      return value is string && value in ['SYSTEM', 'DARK', 'LIGHT'];
+    }
+
+    function isValidSound(value) {
+      return value is string && value in ['DEFAULT', 'WINTER_CHIME', 'GENTLE_FROST', 'STORM_SIREN'];
+    }
+
+    // --- Entity Validators ---
+    function isValidWeatherStatus(data) {
+      return data.mode is string && data.mode in ['AUTOMATIC', 'MANUAL'] &&
+             isValidCondition(data.condition) &&
+             isValidIntensity(data.snowfallIntensity) &&
+             data.snowAccumulationCm is number && data.snowAccumulationCm >= 0 && data.snowAccumulationCm <= 1000 &&
+             data.temperatureC is number && data.temperatureC >= -80 && data.temperatureC <= 65 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             (!('snowfallStartTime' in data) || data.snowfallStartTime == null || (data.snowfallStartTime is string && data.snowfallStartTime.size() <= 80)) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 1000)) &&
+             (!('updatedByEmail' in data) || data.updatedByEmail == null || (data.updatedByEmail is string && data.updatedByEmail.size() <= 120)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminReport(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             isValidCondition(data.condition) &&
+             isValidIntensity(data.snowfallIntensity) &&
+             data.snowAccumulationCm is number && data.snowAccumulationCm >= 0 && data.snowAccumulationCm <= 1000 &&
+             data.temperatureC is number && data.temperatureC >= -80 && data.temperatureC <= 65 &&
+             (!('snowfallStartTime' in data) || data.snowfallStartTime == null || (data.snowfallStartTime is string && data.snowfallStartTime.size() <= 80)) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 1000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
+             data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 20 &&
+             data.accumulationCm is number && data.accumulationCm >= 0 && data.accumulationCm <= 1000 &&
+             isValidIntensity(data.intensity) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 1000)) &&
+             (!('photoUri' in data) || data.photoUri == null || (data.photoUri is string && data.photoUri.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSnowRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.accumulationCm is number && data.accumulationCm >= 0 && data.accumulationCm <= 1000 &&
+             isValidIntensity(data.intensity) &&
+             data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 20 &&
+             (!('snowfallStartLabel' in data) || data.snowfallStartLabel == null || (data.snowfallStartLabel is string && data.snowfallStartLabel.size() <= 40)) &&
+             data.durationMinutes is int && data.durationMinutes >= 0 && data.durationMinutes <= 10080 &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserSettings(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.selectedLocation is string && data.selectedLocation.size() >= 1 && data.selectedLocation.size() <= 120 &&
+             isValidThemeMode(data.themeMode) &&
+             data.alarmEnabled is bool &&
+             isValidAlarmIntensity(data.minIntensity) &&
+             isValidSound(data.notificationSound) &&
+             data.snowStartAlert is bool &&
+             data.manualOverrideAlert is bool &&
+             (!('lastAlertedEventKey' in data) || data.lastAlertedEventKey == null || (data.lastAlertedEventKey is string && data.lastAlertedEventKey.size() <= 120)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // Admin registry (managed out-of-band in Firebase Console)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // Global weather override status ('current') written by companion SnowTracker Admin app
+    match /weather_status/{statusId} {
+      allow get: if isSignedIn() && isValidId(statusId);
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+                       isValidId(statusId) &&
+                       isValidWeatherStatus(incoming()) &&
+                       incoming().keys().hasAll(['mode', 'condition', 'snowfallIntensity', 'snowAccumulationCm', 'temperatureC', 'locationName', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['mode', 'condition', 'snowfallIntensity', 'snowAccumulationCm', 'temperatureC', 'locationName', 'snowfallStartTime', 'notes', 'updatedByEmail', 'updatedAt']);
+
+      allow update: if isValidWeatherStatus(incoming()) &&
+                       isAdmin() &&
+                       isValidId(statusId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'condition', 'snowfallIntensity', 'snowAccumulationCm', 'temperatureC', 'locationName', 'snowfallStartTime', 'notes', 'updatedByEmail', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Companion SnowTracker Admin historical report archive
+    match /admin_reports/{reportId} {
+      allow get: if isAdmin() && isValidId(reportId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidAdminReport(incoming()) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['authorUid', 'locationName', 'condition', 'snowfallIntensity', 'snowAccumulationCm', 'temperatureC', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorUid', 'locationName', 'condition', 'snowfallIntensity', 'snowAccumulationCm', 'temperatureC', 'snowfallStartTime', 'notes', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidAdminReport(incoming()) &&
+                       isAdmin() &&
+                       isValidId(reportId) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['locationName', 'condition', 'snowfallIntensity', 'snowAccumulationCm', 'temperatureC', 'snowfallStartTime', 'notes', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // User-scoped Snow Journal entries
+    match /users/{userId}/journal_entries/{entryId} {
+      allow get: if isOwner(userId) && isValidId(entryId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(entryId) &&
+                       isValidJournalEntry(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'locationName', 'dateLabel', 'timeLabel', 'accumulationCm', 'intensity', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'locationName', 'dateLabel', 'timeLabel', 'accumulationCm', 'intensity', 'notes', 'photoUri', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidJournalEntry(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(entryId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['locationName', 'dateLabel', 'timeLabel', 'accumulationCm', 'intensity', 'notes', 'photoUri', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+
+    // User-scoped manual snow gauge records
+    match /users/{userId}/snow_records/{recordId} {
+      allow get: if isOwner(userId) && isValidId(recordId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(recordId) &&
+                       isValidSnowRecord(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'locationName', 'accumulationCm', 'intensity', 'dateKey', 'durationMinutes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'locationName', 'accumulationCm', 'intensity', 'dateKey', 'snowfallStartLabel', 'durationMinutes', 'notes', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidSnowRecord(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(recordId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['locationName', 'accumulationCm', 'intensity', 'dateKey', 'snowfallStartLabel', 'durationMinutes', 'notes', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(recordId);
+    }
+
+    // User-scoped persistent preferences ('preferences')
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(settingId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       isValidUserSettings(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'selectedLocation', 'themeMode', 'alarmEnabled', 'minIntensity', 'notificationSound', 'snowStartAlert', 'manualOverrideAlert', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'selectedLocation', 'themeMode', 'alarmEnabled', 'minIntensity', 'notificationSound', 'snowStartAlert', 'manualOverrideAlert', 'lastAlertedEventKey', 'updatedAt']);
+
+      allow update: if isValidUserSettings(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(settingId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['selectedLocation', 'themeMode', 'alarmEnabled', 'minIntensity', 'notificationSound', 'snowStartAlert', 'manualOverrideAlert', 'lastAlertedEventKey', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+  }
+}
