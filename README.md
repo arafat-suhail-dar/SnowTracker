@@ -1,22 +1,125 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# ❄️ SnowTracker
 
-# Run and deploy your AI Studio app
+### Track Every Snowflake.
 
-This contains everything you need to run your app locally.
+A smart weather and snowfall tracking application built for winter lovers.
 
-View your app in AI Studio: https://ai.studio/apps/d5049fa9-5a71-43c6-9afd-cb8e32dfc530
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android-green" />
+  <img src="https://img.shields.io/badge/Status-Available-success" />
+  <img src="https://img.shields.io/badge/Weather%20API-WeatherAPI-blue" />
+  <img src="https://img.shields.io/badge/Location-Sopore%2C%20Kashmir-lightblue" />
+</p>
 
-## Run Locally
+---
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## 🌨️ About
 
+SnowTracker is a weather monitoring application designed to track snowfall, monitor weather conditions, and provide weather forecasts.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `WEATHER_API_KEY` in that file to your WeatherAPI.com key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+With a special focus on Sopore, Jammu & Kashmir, SnowTracker combines live weather data from WeatherAPI with manual local observations.
+
+## ✨ Features
+
+- 🌨️ Live weather information
+- ❄️ Snowfall tracking
+- 📏 Snow accumulation measurements (cm)
+- 🌡️ Temperature monitoring
+- 📊 Hourly weather forecasts
+- 📅 7-day weather forecasts
+- 📈 Weather statistics
+- 🔔 Snowfall alarms and notifications
+- 🌍 Location-based weather monitoring
+- ❄️ Animated snowy backgrounds
+- 📝 Manual weather observations
+- 🔐 Admin dashboard
+
+## 🌦️ Weather API
+
+SnowTracker uses **WeatherAPI.com** to retrieve weather information.
+
+Weather information includes:
+
+- Current temperature
+- Weather conditions
+- Precipitation
+- Snowfall data (where available)
+- Wind speed and direction
+- Humidity
+- Hourly forecasts
+- Daily forecasts
+
+API Provider: https://www.weatherapi.com/
+
+## ⚙️ Weather Reporting Modes
+
+### Automatic Mode
+
+Uses WeatherAPI to retrieve current weather conditions and forecasts.
+
+### Manual Mode
+
+Allows the administrator to update local weather observations.
+
+Administrators can update:
+
+- Snowing / Not Snowing
+- Snowfall intensity
+- Snow accumulation
+- Temperature
+- Observation notes
+
+Manual observations override automatic weather conditions when enabled.
+
+## 🔔 Snow Alarm
+
+- Snowfall notifications
+- Configurable notification sounds
+- Snowfall intensity settings
+- Background notifications where supported
+
+## ❄️ Snowfall Tracking
+
+- Snow accumulation in centimetres
+- Snowfall intensity
+- Snowfall duration
+- Snowfall history
+- Local snowfall observations
+
+## 📍 Default Location
+
+**Sopore, Jammu & Kashmir, India**
+
+## 🛠️ Technology
+
+- Kotlin
+- Jetpack Compose
+- Material 3
+- WeatherAPI
+- Android Notifications
+- WorkManager
+- Database storage
+
+## 📱 Platform
+
+Android
+
+## 🔮 Future Possibilities
+
+- Community snowfall reports
+- Kashmir snowfall map
+- Multiple weather stations
+- Yearly snowfall comparisons
+- Advanced weather alerts
+
+## 📄 License
+
+License to be decided.
+
+---
+
+<p align="center">
+  Made for winter lovers. ❄️
+  <br>
+  **SnowTracker — Track Every Snowflake.**
+</p>
