@@ -19,6 +19,8 @@ import com.example.data.remote.WeatherApiService
 import com.example.data.remote.WeatherErrorMapper
 import com.example.data.remote.WeatherServiceError
 import com.example.data.repository.WeatherRepository
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -71,8 +73,11 @@ class WeatherServiceModuleTest {
         assertEquals("", WeatherApiConfig.sanitizedApiKey("   "))
         assertEquals("", WeatherApiConfig.sanitizedApiKey("MY_WEATHER_API_KEY"))
         assertEquals("", WeatherApiConfig.sanitizedApiKey("  MY_WEATHER_API_KEY  "))
+        assertEquals("", WeatherApiConfig.sanitizedApiKey("""curl "https://api.weatherapi.com/v1/forecast.json?key=sample&q=London""""))
+        assertEquals("", WeatherApiConfig.sanitizedApiKey("sample123&q"))
         assertFalse(WeatherApiConfig.isConfigured("MY_WEATHER_API_KEY"))
         assertFalse(WeatherApiConfig.isConfigured("   "))
+        assertFalse(WeatherApiConfig.isConfigured("""curl "https://api.weatherapi.com""""))
 
         assertEquals("abc123token", WeatherApiConfig.sanitizedApiKey("  abc123token \n"))
         assertTrue(WeatherApiConfig.isConfigured("abc123token"))
@@ -247,6 +252,76 @@ class WeatherServiceModuleTest {
         val error = result.exceptionOrNull()
         assertTrue(error is WeatherServiceError.InvalidApiKey)
         assertEquals("API key is invalid.", error?.message)
+    }
+
+    @Test
+    fun forecastJson_deserializesWithNullableAlertFields() {
+        val sampleJson = """
+            {
+              "location": {
+                "name": "London",
+                "region": "City of London, Greater London",
+                "country": "United Kingdom",
+                "lat": 51.5171,
+                "lon": -0.1062,
+                "localtime": "2026-12-27 12:55"
+              },
+              "current": {
+                "last_updated": "2026-12-27 12:45",
+                "temp_c": 6.2,
+                "feelslike_c": 3.8,
+                "is_day": 1,
+                "condition": { "text": "Partly cloudy", "icon": "//cdn.weatherapi.com/weather/64x64/day/116.png", "code": 1003 },
+                "wind_kph": 15.1,
+                "wind_dir": "SW",
+                "pressure_mb": 1012.0,
+                "precip_mm": 0.0,
+                "humidity": 81,
+                "cloud": 50,
+                "vis_km": 10.0,
+                "uv": 1.0
+              },
+              "forecast": {
+                "forecastday": [
+                  {
+                    "date": "2026-12-27",
+                    "day": {
+                      "maxtemp_c": 8.0,
+                      "mintemp_c": 3.5,
+                      "totalprecip_mm": 0.2,
+                      "totalsnow_cm": 0.0,
+                      "daily_chance_of_rain": 40,
+                      "daily_chance_of_snow": 0,
+                      "condition": { "text": "Partly cloudy", "code": 1003 }
+                    },
+                    "hour": [
+                      {
+                        "time": "2026-12-27 12:00",
+                        "temp_c": 6.2,
+                        "condition": { "text": "Partly cloudy", "code": 1003 },
+                        "precip_mm": 0.0,
+                        "snow_cm": 0.0,
+                        "chance_of_rain": 10,
+                        "chance_of_snow": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              "alerts": {
+                "alert": [
+                  { "headline": null, "event": "Frost Advisory", "desc": null }
+                ]
+              }
+            }
+        """.trimIndent()
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val adapter = moshi.adapter(WeatherApiForecastResponse::class.java)
+        val parsed = adapter.fromJson(sampleJson)
+        assertNotNull(parsed)
+        assertEquals("London", parsed?.location?.name)
+        assertEquals("Frost Advisory", parsed?.alerts?.alert?.firstOrNull()?.event)
+        assertNull(parsed?.alerts?.alert?.firstOrNull()?.headline)
     }
 
     private fun httpException(code: Int, body: String): HttpException {

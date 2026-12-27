@@ -32,7 +32,7 @@ sealed class WeatherServiceError(
 ) : Exception(message, cause) {
 
     class MissingApiKey : WeatherServiceError(
-        message = "WEATHER_API_KEY is not configured. Add it in the Secrets panel in AI Studio to load live WeatherAPI.com data.",
+        message = "WEATHER_API_KEY is missing or invalid. Enter only your WeatherAPI.com key (no curl command, URL, quotes, or &q) in the Secrets panel in AI Studio.",
         title = "WeatherAPI Key Required",
         isRetryable = false,
     )

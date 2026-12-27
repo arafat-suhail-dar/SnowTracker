@@ -319,7 +319,7 @@ class WeatherRepository(
             hourlyForecast = upcomingHours,
             dailyForecast = dailyList,
             alerts = alerts?.alert.orEmpty().mapNotNull {
-                it.headline.ifBlank { it.event }.ifBlank { null }
+                it.headline.orEmpty().ifBlank { it.event.orEmpty() }.ifBlank { null }
             },
         )
     }

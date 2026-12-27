@@ -96,9 +96,9 @@ data class ApiAlertsWrapper(
 
 @JsonClass(generateAdapter = true)
 data class ApiAlert(
-    @Json(name = "headline") val headline: String = "",
-    @Json(name = "event") val event: String = "",
-    @Json(name = "desc") val desc: String = "",
+    @Json(name = "headline") val headline: String? = null,
+    @Json(name = "event") val event: String? = null,
+    @Json(name = "desc") val desc: String? = null,
 )
 
 @JsonClass(generateAdapter = true)

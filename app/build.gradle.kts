@@ -20,6 +20,35 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Read WEATHER_API_KEY safely so unescaped quotes/URLs in .env never break BuildConfig.java
+    val envKey = providers.fileContents(rootProject.layout.projectDirectory.file(".env"))
+      .asText
+      .map { text ->
+        text.lineSequence()
+          .map { it.trim() }
+          .firstOrNull { it.startsWith("WEATHER_API_KEY=") }
+          ?.substringAfter("=")
+          .orEmpty()
+      }
+      .orElse("")
+    val exampleKey = providers.fileContents(rootProject.layout.projectDirectory.file(".env.example"))
+      .asText
+      .map { text ->
+        text.lineSequence()
+          .map { it.trim() }
+          .firstOrNull { it.startsWith("WEATHER_API_KEY=") }
+          ?.substringAfter("=")
+          .orEmpty()
+      }
+      .orElse("")
+    val rawWeatherApiKey = envKey.get().ifBlank { exampleKey.get() }
+    val escapedWeatherApiKey = rawWeatherApiKey
+      .replace("\\", "\\\\")
+      .replace("\"", "\\\"")
+      .replace("\r", "")
+      .replace("\n", "")
+    buildConfigField("String", "WEATHER_API_KEY", "\"$escapedWeatherApiKey\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -76,6 +105,7 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("WEATHER_API_KEY")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

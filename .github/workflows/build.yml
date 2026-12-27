@@ -26,9 +26,19 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || true
       - name: Ensure Debug Keystore Exists
         run: |
-          mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f "./debug.keystore" ]; then
+            if [ -f "./debug.keystore.base64" ]; then
+              base64 -d ./debug.keystore.base64 > ./debug.keystore
+            else
+              keytool -genkey -v -keystore ./debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+      - name: Prepare Optional WeatherAPI Secret
+        env:
+          WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
+        run: |
+          if [ -n "$WEATHER_API_KEY" ]; then
+            printf 'WEATHER_API_KEY=%s\n' "$WEATHER_API_KEY" > .env
           fi
       - name: Prepare Gradle Wrapper
         run: |

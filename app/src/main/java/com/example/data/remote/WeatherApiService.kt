@@ -42,8 +42,17 @@ object WeatherApiConfig {
 
     fun sanitizedApiKey(raw: String = BuildConfig.WEATHER_API_KEY): String {
         val trimmed = raw.trim()
-        // Reject placeholder or blank keys; never log raw values
-        if (trimmed.isBlank() || trimmed == PLACEHOLDER_KEY) return ""
+        // Reject placeholder, blank, or accidentally pasted curl/URL/query strings; never log raw values
+        if (
+            trimmed.isBlank() ||
+            trimmed == PLACEHOLDER_KEY ||
+            trimmed.contains("://") ||
+            trimmed.contains('"') ||
+            trimmed.contains('&') ||
+            trimmed.any { it.isWhitespace() }
+        ) {
+            return ""
+        }
         return trimmed
     }
 
